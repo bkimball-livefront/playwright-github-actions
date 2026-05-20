@@ -17,6 +17,7 @@
   },
   "homepage": "https://github.com/bkimball-livefront/playwright-github-actions#readme",
   "devDependencies": {
+    "@playwright/cli": "^0.1.13",
     "@playwright/test": "^1.57.0",
     "@types/node": "^25.0.3"
   }

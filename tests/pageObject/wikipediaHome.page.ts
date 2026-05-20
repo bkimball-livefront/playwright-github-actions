@@ -12,6 +12,7 @@ export class WikipediaHomePage extends BasePage {
     public readonly suggestionLinks: Locator;
     public readonly suggestionTitles: Locator;
     public readonly suggestionDescriptions: Locator;
+    public readonly searchInputValue: Locator;
 
     constructor(page: Page) {
         super(page);
@@ -21,6 +22,7 @@ export class WikipediaHomePage extends BasePage {
         this.suggestionLinks = page.locator('a.suggestion-link');
         this.suggestionTitles = page.locator('.suggestion-title');
         this.suggestionDescriptions = page.locator('.suggestion-description');
+        this.searchInputValue = page.locator('#searchInput');
     }
 
     /**
@@ -35,7 +37,7 @@ export class WikipediaHomePage extends BasePage {
      * Search for a term on Wikipedia
      */
     async search(searchTerm: string) {
-        await this.searchInput.fill(searchTerm);
+        await this.searchInputValue.fill(searchTerm);
         await this.searchButton.click();
         await this.waitForPageLoad();
     }
@@ -44,7 +46,7 @@ export class WikipediaHomePage extends BasePage {
      * Select a language from the homepage
      */
     async selectLanguage(language: string) {
-        const languageLink = this.page.locator(`a[data-lang="${language}"]`);
+        const languageLink = this.page.locator(`a[data-lang="${language}"]`).first();
         await languageLink.click();
         await this.waitForPageLoad();
     }
@@ -106,8 +108,39 @@ export class WikipediaHomePage extends BasePage {
      * Type in search and wait for suggestions to appear
      */
     async typeSearchAndWaitForSuggestions(searchTerm: string) {
-        await this.searchInput.pressSequentially(searchTerm, { delay: 50 });
+        await this.searchInputValue.pressSequentially(searchTerm, { delay: 50 });
         await this.suggestionLinks.first().waitFor({ state: 'visible' });
+    }
+
+    /**
+     * Type text in the search input and submit with Enter
+     */
+    async searchWithEnter(searchTerm: string) {
+        await this.searchInputValue.fill(searchTerm);
+        await this.searchInputValue.press('Enter');
+        await this.waitForPageLoad();
+    }
+
+    /**
+     * Select English language portal from the homepage
+     */
+    async openEnglishPortal() {
+        const primaryEnglishLink = this.page.locator('#js-link-box-en').first();
+        if (await primaryEnglishLink.isVisible()) {
+            await primaryEnglishLink.click();
+            await this.waitForPageLoad();
+            return;
+        }
+
+        await this.selectLanguage('en');
+    }
+
+    /**
+     * Get all suggestion titles as trimmed text values
+     */
+    async getSuggestionTitles(): Promise<string[]> {
+        const titles = await this.suggestionTitles.allTextContents();
+        return titles.map((title) => title.trim()).filter(Boolean);
     }
     /**
      * Get the Wikipedia logo element

@@ -5,11 +5,13 @@ export class WikipediaArticlePage extends BasePage {
     // Locators
     public readonly articleTitle: Locator;
     public readonly articleContent: Locator;
+    public readonly articleSearchInput: Locator;
 
     constructor(page: Page) {
         super(page);
         this.articleTitle = page.locator('#firstHeading');
         this.articleContent = page.locator('#mw-content-text');
+        this.articleSearchInput = page.locator('#searchInput');
     }
 
     /**
@@ -48,5 +50,21 @@ export class WikipediaArticlePage extends BasePage {
     async waitForArticleLoad() {
         await this.articleTitle.waitFor({ state: 'visible' });
         await this.waitForPageLoad();
+    }
+
+    /**
+     * Search from within an article page using the top search input
+     */
+    async searchFromArticle(searchTerm: string) {
+        await this.articleSearchInput.fill(searchTerm);
+        await this.articleSearchInput.press('Enter');
+        await this.waitForArticleLoad();
+    }
+
+    /**
+     * Return true if article body contains target text
+     */
+    async articleContainsText(text: string): Promise<boolean> {
+        return await this.articleContent.getByText(text, { exact: false }).first().isVisible();
     }
 }

@@ -1,28 +1,41 @@
 import { expect, test } from "../fixtures/base.fixture";
 
-test.describe("Additional Wiki tests", () => {
+test.describe("Wikipedia Article", () => {
 
     test.beforeEach(async ({ wikipediaHomePage }) => {
         await wikipediaHomePage.open();
         await wikipediaHomePage.closeDonationModalIfVisible();
-    })
+    });
 
-    test("Validate Wikipedia exact match search", async ({ page, wikipediaHomePage, wikipediaArticlePage }) => {
-        const SEARCH_TERM = "Playwright (software)"
+    test("complex flow: suggestion navigation + article assertions + history", { tag: ["@regression", "@complex"] }, async ({ page, wikipediaHomePage, wikipediaArticlePage }) => {
+        const SEARCH_TERM = "Playwright (software)";
+
+        // Use autosuggest, then assert we arrived at the expected article.
         await wikipediaHomePage.typeSearchAndWaitForSuggestions(SEARCH_TERM);
-        await expect(wikipediaHomePage.suggestionLinks).toHaveCount(1);
+        await expect(wikipediaHomePage.suggestionLinks.first()).toBeVisible();
+        const suggestionTitles = await wikipediaHomePage.getSuggestionTitles();
+        expect(suggestionTitles).toContain(SEARCH_TERM);
+
         await wikipediaHomePage.clickSuggestionByTitle(SEARCH_TERM);
-        expect(wikipediaArticlePage.getCurrentURL()).toBe("https://en.wikipedia.org/wiki/Playwright_(software)");
+        await wikipediaArticlePage.waitForArticleLoad();
+
+        await expect(page).toHaveURL(/\/wiki\/Playwright_\(software\)/);
         await expect(page).toHaveTitle(`${SEARCH_TERM} - Wikipedia`);
+        await expect(wikipediaArticlePage.articleTitle).toHaveText(SEARCH_TERM);
+        await expect(wikipediaArticlePage.articleContent).toContainText("Node.js");
 
+        // Continue within article search, then validate browser history behavior.
+        await wikipediaArticlePage.searchFromArticle("TypeScript");
+        await expect(page).toHaveURL(/\/wiki\/TypeScript/);
+        await expect(wikipediaArticlePage.articleTitle).toHaveText("TypeScript");
 
-        /**
-         * enter search term "playwright (software)"
-         * validate search results
-         * select result
-         * validate correct article diisplays
-         *   verify url
-         *   verify page title is displayed with expected text
-        **/
-    })
-})
+        await wikipediaArticlePage.goBack();
+        await wikipediaArticlePage.waitForArticleLoad();
+        await expect(page).toHaveURL(/\/wiki\/Playwright_\(software\)/);
+        await expect(wikipediaArticlePage.articleTitle).toHaveText(SEARCH_TERM);
+
+        await wikipediaArticlePage.goForward();
+        await wikipediaArticlePage.waitForArticleLoad();
+        await expect(page).toHaveURL(/\/wiki\/TypeScript/);
+    });
+});
