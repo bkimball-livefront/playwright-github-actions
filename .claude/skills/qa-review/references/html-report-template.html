@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<!--
+  QA Review — Interactive HTML Report Template
+  =============================================
+  Use this template when the user asks for an HTML report after a QA review.
+
+  HOW TO FILL IN:
+  Find each  <!-- INJECT:name -->  comment and replace the content between the
+  matching <!-- /INJECT:name --> tags with data from your analysis.
+
+  There is also one JavaScript section marked  /* INJECT:registry */  where you
+  write the scenario action registry used by the action builder.
+
+  Do NOT change anything outside the INJECT blocks — CSS, JS, and structure are stable.
+
+  INJECT sections:
+    pr-meta        — PR number, repo, URL, title, branch names
+    stack-badges   — one <span class="badge"> per technology
+    verdict        — class (warn|pass|fail) and sentence text
+    matrix-rows    — one <tr> per file in the matrix
+    detail-blocks  — one <details> per changed file, with checkable scenarios
+    regression-items — one <li> per file in the regression list
+    priority-rows  — one <tr> per item in the Write This First table
+    registry       — JavaScript: one registry[id] = {...} entry per checkable scenario
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- INJECT:pr-meta -->
+  <title>QA Review — PR #N</title>
+  <!-- /INJECT:pr-meta -->
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.6;
+      color: #1a1a2e;
+      background: #f5f6fa;
+      padding: 2rem 1rem 12rem;
+    }
+
+    .container { max-width: 960px; margin: 0 auto; }
+
+    /* ── Header ── */
+    .header {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 1.5rem 2rem;
+      margin-bottom: 1.25rem;
+    }
+    .header h1 { font-size: 1.2rem; font-weight: 700; margin-bottom: 0.2rem; }
+    .header .meta { font-size: 0.78rem; color: #64748b; }
+    .header .meta a { color: #6366f1; text-decoration: none; }
+    .header .meta a:hover { text-decoration: underline; }
+
+    .verdict {
+      display: flex; align-items: flex-start; gap: 0.75rem;
+      padding: 0.9rem 1.25rem;
+      border-radius: 8px;
+      margin: 1rem 0 0;
+      font-weight: 600; font-size: 0.88rem;
+    }
+    .verdict.warn  { background: #fef9c3; border: 1px solid #facc15; color: #713f12; }
+    .verdict.pass  { background: #dcfce7; border: 1px solid #4ade80; color: #14532d; }
+    .verdict.fail  { background: #fee2e2; border: 1px solid #f87171; color: #7f1d1d; }
+    .verdict .icon { font-size: 1.1rem; flex-shrink: 0; }
+
+    .stack-badges { margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.35rem; }
+    .badge {
+      display: inline-block; background: #e0e7ff; color: #3730a3;
+      font-size: 0.7rem; font-weight: 600;
+      padding: 2px 8px; border-radius: 99px;
+    }
+
+    /* ── Sections ── */
+    .section {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 1.5rem 2rem;
+      margin-bottom: 1.25rem;
+    }
+    .section h2 {
+      font-size: 0.82rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.06em;
+      color: #475569; margin-bottom: 0.9rem;
+      padding-bottom: 0.45rem; border-bottom: 1px solid #f1f5f9;
+    }
+
+    /* ── Table ── */
+    table { width: 100%; border-collapse: collapse; font-size: 0.81rem; }
+    thead th {
+      background: #f8fafc; text-align: left;
+      padding: 0.45rem 0.7rem; font-weight: 600;
+      color: #475569; border-bottom: 1px solid #e2e8f0;
+      white-space: nowrap;
+    }
+    tbody td { padding: 0.5rem 0.7rem; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: #fafafa; }
+    .fp { font-family: "SF Mono","Fira Code",monospace; font-size: 0.76rem; }
+
+    /* ── Pills ── */
+    .pill {
+      display: inline-block; padding: 1px 8px; border-radius: 99px;
+      font-size: 0.7rem; font-weight: 600; white-space: nowrap;
+    }
+    .p-high   { background: #fee2e2; color: #991b1b; }
+    .p-med    { background: #fef3c7; color: #92400e; }
+    .p-low    { background: #dcfce7; color: #166534; }
+    .p-yes    { background: #fee2e2; color: #991b1b; }
+    .p-no     { background: #dcfce7; color: #166534; }
+    .p-cfg    { background: #f3e8ff; color: #6b21a8; }
+    .p-rel    { background: #e0e7ff; color: #3730a3; }
+    .p-e2e    { background: #fce7f3; color: #9d174d; }
+    .p-reg    { background: #fef3c7; color: #92400e; }
+    .p-edge   { background: #fce7f3; color: #9d174d; }
+    .p-rev    { background: #f3e8ff; color: #6b21a8; }
+    .p-sec    { background: #fee2e2; color: #991b1b; }
+
+    .shallow { font-size: 0.75rem; color: #b45309; font-weight: 600; }
+
+    /* ── Details ── */
+    details {
+      border: 1px solid #e2e8f0; border-radius: 8px;
+      margin-bottom: 0.65rem; overflow: hidden;
+    }
+    details[open] { box-shadow: 0 1px 4px rgba(0,0,0,0.05); }
+    summary {
+      padding: 0.65rem 1rem; cursor: pointer;
+      font-weight: 600; font-size: 0.84rem;
+      background: #f8fafc; list-style: none;
+      display: flex; align-items: center; gap: 0.5rem;
+      user-select: none;
+    }
+    summary::-webkit-details-marker { display: none; }
+    summary::before {
+      content: "▶"; font-size: 0.6rem; color: #94a3b8;
+      transition: transform 0.15s; flex-shrink: 0;
+    }
+    details[open] summary::before { transform: rotate(90deg); }
+    summary:hover { background: #f1f5f9; }
+
+    .detail-body { padding: 1rem 1.25rem; }
+
+    .cat { font-size: 0.68rem; font-weight: 700; text-transform: uppercase;
+           letter-spacing: 0.07em; color: #6366f1; margin: 0.9rem 0 0.35rem; }
+    .cat:first-child { margin-top: 0; }
+
+    /* ── Scenario rows (checkable) ── */
+    .slist { list-style: none; display: flex; flex-direction: column; gap: 0.35rem; }
+    .slist li {
+      display: flex; align-items: flex-start; gap: 0.5rem;
+      font-size: 0.82rem; line-height: 1.5; color: #1e293b;
+      padding: 0.3rem 0.4rem; border-radius: 5px;
+      transition: background 0.1s;
+    }
+    .slist li:has(input:checked) { background: #f0fdf4; }
+    .slist li label {
+      display: flex; align-items: flex-start; gap: 0.5rem;
+      cursor: pointer; width: 100%;
+    }
+    .slist li input[type=checkbox] {
+      flex-shrink: 0; margin-top: 3px;
+      width: 15px; height: 15px;
+      accent-color: #6366f1; cursor: pointer;
+    }
+
+    /* Priority table checkboxes */
+    .pcheck { width: 16px; height: 16px; accent-color: #6366f1; cursor: pointer; }
+    .priority-num {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: #6366f1; color: #fff;
+      font-size: 0.68rem; font-weight: 700; flex-shrink: 0;
+    }
+    tr.selected-row td { background: #f5f3ff !important; }
+
+    /* ── Callout ── */
+    .callout {
+      background: #fff7ed; border: 1px solid #fed7aa;
+      border-left: 4px solid #f97316; border-radius: 6px;
+      padding: 0.65rem 0.9rem; font-size: 0.81rem; color: #431407;
+      margin-bottom: 0.65rem; line-height: 1.5;
+    }
+
+    code {
+      font-family: "SF Mono","Fira Code",monospace;
+      font-size: 0.76rem; background: #f1f5f9;
+      padding: 1px 5px; border-radius: 4px; color: #0f172a;
+      overflow-wrap: break-word; word-break: break-word;
+    }
+
+    .reg-list { list-style: none; display: flex; flex-direction: column; gap: 0.45rem; }
+    .reg-list li {
+      padding: 0.55rem 0.75rem;
+      border-radius: 7px;
+      border: 1px solid #f1f5f9;
+      background: #fafafa;
+    }
+    .reg-item-header {
+      display: flex; align-items: center; flex-wrap: wrap;
+      gap: 0.4rem; margin-bottom: 0.25rem;
+    }
+    .reg-item-header code { word-break: break-all; min-width: 0; }
+    .reg-item-desc {
+      font-size: 0.79rem; color: #475569; line-height: 1.5;
+    }
+    .reg-item-desc code { word-break: break-all; }
+
+    /* ── Action Builder (sticky footer) ── */
+    #action-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+      background: #1e1b4b;
+      border-top: 1px solid #312e81;
+      box-shadow: 0 -4px 24px rgba(0,0,0,0.25);
+      transition: transform 0.25s ease;
+    }
+    #action-bar.collapsed { transform: translateY(calc(100% - 44px)); }
+
+    #bar-handle {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.6rem 1.5rem; cursor: pointer;
+      border-bottom: 1px solid #312e81;
+    }
+    #bar-handle:hover { background: #312e81; }
+    #bar-title {
+      font-size: 0.82rem; font-weight: 700; color: #e0e7ff;
+      display: flex; align-items: center; gap: 0.6rem;
+    }
+    #selected-count {
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 20px; height: 20px; padding: 0 6px;
+      border-radius: 99px; background: #6366f1; color: #fff;
+      font-size: 0.7rem; font-weight: 700;
+    }
+    #bar-toggle { font-size: 0.75rem; color: #a5b4fc; }
+
+    #bar-body { padding: 1rem 1.5rem 1.25rem; display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+
+    .bar-col { display: flex; flex-direction: column; gap: 0.5rem; }
+    .bar-label { font-size: 0.7rem; font-weight: 600; color: #a5b4fc; text-transform: uppercase; letter-spacing: 0.06em; }
+
+    .action-opts { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+    .action-opt {
+      padding: 4px 12px; border-radius: 99px; border: 1px solid #4338ca;
+      font-size: 0.76rem; font-weight: 600; color: #c7d2fe;
+      cursor: pointer; background: transparent; transition: all 0.15s;
+    }
+    .action-opt:hover { background: #312e81; }
+    .action-opt.active { background: #6366f1; border-color: #6366f1; color: #fff; }
+
+    #branch-input {
+      padding: 5px 10px; border-radius: 6px;
+      border: 1px solid #4338ca; background: #312e81;
+      color: #e0e7ff; font-size: 0.78rem; font-family: "SF Mono","Fira Code",monospace;
+      outline: none; width: 100%;
+    }
+    #branch-input:focus { border-color: #818cf8; }
+
+    .prompt-wrap { position: relative; }
+    #prompt-out {
+      width: 100%; height: 90px; resize: none;
+      background: #0f0e2a; border: 1px solid #312e81; border-radius: 6px;
+      color: #c7d2fe; font-family: "SF Mono","Fira Code",monospace;
+      font-size: 0.72rem; line-height: 1.5; padding: 0.5rem 0.75rem;
+      outline: none;
+    }
+    #prompt-out:focus { border-color: #818cf8; }
+
+    .bar-actions { display: flex; gap: 0.5rem; align-items: center; }
+    #copy-btn {
+      padding: 6px 18px; border-radius: 6px;
+      background: #6366f1; border: none; color: #fff;
+      font-size: 0.78rem; font-weight: 700; cursor: pointer;
+      transition: background 0.15s; white-space: nowrap;
+    }
+    #copy-btn:hover { background: #4f46e5; }
+    #copy-btn.copied { background: #16a34a; }
+    #clear-btn {
+      padding: 6px 12px; border-radius: 6px;
+      background: transparent; border: 1px solid #4338ca;
+      color: #a5b4fc; font-size: 0.76rem; cursor: pointer;
+      transition: all 0.15s;
+    }
+    #clear-btn:hover { background: #312e81; }
+    #empty-msg { font-size: 0.78rem; color: #6366f1; font-style: italic; }
+
+    .footer-note { font-size: 0.72rem; color: #94a3b8; text-align: center; margin-top: 1.5rem; }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Mismatch warning — shown automatically if priority-cb IDs have no matching scenario-cb -->
+  <div id="id-mismatch-warning" style="display:none; background:#fee2e2; border:1px solid #f87171; border-left:4px solid #dc2626; border-radius:8px; padding:0.7rem 1rem; font-size:0.78rem; font-weight:600; color:#7f1d1d; margin-bottom:1rem; line-height:1.6;"></div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       INJECT:header
+       Replace the content below with the PR-specific header.
+       verdict class must be one of: warn | pass | fail
+       Icon: ⚠️ for warn, ✅ for pass, ❌ for fail
+  ════════════════════════════════════════════════════════════════════════ -->
+  <div class="header">
+    <h1>QA Review — PR #N</h1>
+    <div class="meta">
+      <a href="PR_URL" target="_blank">REPO #N</a>
+      &nbsp;·&nbsp; PR_TITLE
+      &nbsp;·&nbsp; <code>HEAD_BRANCH</code> → <code>BASE_BRANCH</code>
+    </div>
+    <div class="stack-badges">
+      <!-- INJECT:stack-badges -->
+      <!-- One per technology, e.g.: -->
+      <!-- <span class="badge">WebdriverIO 9 + Mocha + TypeScript</span> -->
+      <!-- /INJECT:stack-badges -->
+    </div>
+    <div class="verdict VERDICT_CLASS">
+      <span class="icon">VERDICT_ICON</span>
+      <span>VERDICT_TEXT</span>
+    </div>
+  </div>
+  <!-- /INJECT:header -->
+
+  <!-- Matrix -->
+  <div class="section">
+    <h2>Matrix</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th><th>File</th><th>Change</th><th>Gap</th><th>Risk</th><th>Shallow?</th><th>Notes</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- INJECT:matrix-rows
+             One <tr> per file. Use pill classes:
+               gap:    p-yes (gap=yes/critical) | p-no (gap=no)
+               risk:   p-high | p-med | p-low
+               notes:  p-cfg for config risk, leave — if none
+             shallow: <span class="shallow">⚠️ shallow</span> or —
+
+             Example row:
+             <tr>
+               <td>1</td>
+               <td class="fp">configs/wdio.conf.ts</td>
+               <td><code>waitforTimeout</code> 70s→12s</td>
+               <td><span class="pill p-yes">yes</span></td>
+               <td><span class="pill p-high">high</span></td>
+               <td>—</td>
+               <td><span class="pill p-cfg">⚠️ config</span></td>
+             </tr>
+        -->
+        <!-- /INJECT:matrix-rows -->
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Per-file details -->
+  <div class="section">
+    <h2>Per-file Detail</h2>
+
+    <!-- INJECT:detail-blocks
+         One <details> per changed file. Schema for a checkable scenario input:
+
+           <input type="checkbox" class="scenario-cb"
+             data-id="UNIQUE_ID"
+             data-file="path/to/file.ts"
+             data-cat="Reliability|E2E|Security|Edge Case|Manual"
+             data-conf="high|review"
+             data-action="SPECIFIC_CLAUDE_INSTRUCTION" />
+
+         UNIQUE_ID: short hyphenated slug, e.g. "u-spec-1", "ec-wdio-2", "sec-auth-1"
+           Prefix conventions: u- (unit/reliability), e2e- (E2E), sec- (security),
+                                ec- (edge case), m- (manual), cfg- (config)
+
+         data-action: write a complete, actionable instruction Claude can follow without
+           further context. Reference file paths, method names, and exact changes.
+
+         For callouts (highlighted warnings), use:
+           <div class="callout"><strong>Title:</strong> explanation.</div>
+
+         Example detail block:
+         <details>
+           <summary>
+             <span class="pill p-high">high</span>&nbsp;configs/wdio.conf.ts
+           </summary>
+           <div class="detail-body">
+             <div class="callout">
+               <strong>Risk:</strong> <code>waitforTimeout</code> dropped 70s → 12s...
+             </div>
+             <div class="cat">Edge Cases</div>
+             <ul class="slist">
+               <li>
+                 <label>
+                   <input type="checkbox" class="scenario-cb"
+                     data-id="ec-wdio-1"
+                     data-file="configs/wdio.conf.ts"
+                     data-cat="Edge Case"
+                     data-conf="high"
+                     data-action="Run the full test suite at 12s waitforTimeout..." />
+                   <span><span class="pill p-high">high</span>&nbsp; Run previously-excluded specs...</span>
+                 </label>
+               </li>
+             </ul>
+           </div>
+         </details>
+    -->
+    <!-- /INJECT:detail-blocks -->
+
+  </div>
+
+  <!-- Regression Risk -->
+  <div class="section">
+    <h2>Regression Risk</h2>
+    <p style="font-size:0.81rem;color:#374151;margin-bottom:0.65rem;">
+      <!-- INJECT:regression-intro -->
+      Existing test files that reference changed code and may need updating.
+      <!-- /INJECT:regression-intro -->
+    </p>
+    <ul class="reg-list">
+      <!-- INJECT:regression-items
+           One <li> per source file in the regression analysis. Use the two-part card layout:
+             .reg-item-header — file path <code> + status pill on a wrapping flex row
+             .reg-item-desc   — prose description; inline <code> elements are safe here
+
+           Status pill classes:
+             p-high  — ❌ no tests (zero coverage, no regression net)
+             p-reg   — ⚠️ indirect (covered transitively, may need updating)
+             p-cfg   — ⚠️ directly affected (imports or uses something modified in this PR)
+
+           Example:
+           <li>
+             <div class="reg-item-header">
+               <code>src/auth/jwt.ts</code>
+               <span class="pill p-high">❌ no tests</span>
+             </div>
+             <div class="reg-item-desc">Not referenced by any test file — a breaking change here ships silently.</div>
+           </li>
+           <li>
+             <div class="reg-item-header">
+               <code>tests/auth/jwt.test.ts</code>
+               <span class="pill p-cfg">⚠️ directly affected</span>
+             </div>
+             <div class="reg-item-desc">References <code>src/auth/jwt.ts</code> (modified) — verify tests still exercise the changed paths.</div>
+           </li>
+
+           If no files reference the changed code, use a single plain item:
+           <li>
+             <div class="reg-item-desc">No existing tests reference the changed files. This increases risk — there is no regression net.</div>
+           </li>
+      -->
+      <!-- /INJECT:regression-items -->
+    </ul>
+  </div>
+
+  <!-- Write This First -->
+  <div class="section">
+    <h2>Write This First</h2>
+    <table id="priority-table">
+      <thead>
+        <tr>
+          <th></th><th>#</th><th>File</th><th>Scenario</th><th>Category</th><th>Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- INJECT:priority-rows
+             One <tr> per top-3-to-5 scenario. data-cb-id must match the data-id of a
+             scenario-cb input in the detail blocks above AND a priority-cb below.
+
+             Category pill classes: p-rel, p-e2e, p-sec, p-edge, p-cfg, p-reg
+
+             Example:
+             <tr data-cb-id="u-spec-1">
+               <td><input type="checkbox" class="pcheck priority-cb" data-id="u-spec-1" /></td>
+               <td><span class="priority-num">1</span></td>
+               <td class="fp">test/specs/test.appRating.ts</td>
+               <td>Replace all <code>browser.pause()</code> with <code>waitForDisplayed()</code></td>
+               <td><span class="pill p-rel">Reliability</span></td>
+               <td>Affects all 4 tests; root cause of most intermittent failures</td>
+             </tr>
+        -->
+        <!-- /INJECT:priority-rows -->
+      </tbody>
+    </table>
+  </div>
+
+  <!-- INJECT:date-footer -->
+  <p class="footer-note">Generated by QA Review Agent · REPO PR #N · DATE</p>
+  <!-- /INJECT:date-footer -->
+
+</div>
+
+<!-- ── Action Builder (stable — do not modify) ── -->
+<div id="action-bar" class="collapsed">
+  <div id="bar-handle">
+    <div id="bar-title">
+      ✦ Action Builder
+      <span id="selected-count">0</span>
+      <span style="font-size:0.75rem;color:#a5b4fc;font-weight:400">items selected</span>
+    </div>
+    <span id="bar-toggle">▲ expand</span>
+  </div>
+  <div id="bar-body">
+    <div class="bar-col">
+      <div class="bar-label">Action type</div>
+      <div class="action-opts">
+        <button class="action-opt active" data-action="pr">Create a PR</button>
+        <button class="action-opt" data-action="fixes">Apply fixes in place</button>
+        <button class="action-opt" data-action="explain">Explain changes needed</button>
+      </div>
+      <div id="branch-row">
+        <div class="bar-label" style="margin-top:0.5rem">Branch name</div>
+        <!-- INJECT:default-branch-name -->
+        <input id="branch-input" type="text" value="qa-fixes/DESCRIPTOR" spellcheck="false" />
+        <!-- /INJECT:default-branch-name -->
+        <!-- Branch name convention: qa-fixes/<short-descriptor> e.g. qa-fixes/auth-coverage -->
+      </div>
+      <div style="font-size:0.72rem;color:#818cf8;margin-top:0.25rem;" id="selection-summary"></div>
+    </div>
+    <div class="bar-col">
+      <div class="bar-label">Generated prompt</div>
+      <div class="prompt-wrap">
+        <textarea id="prompt-out" readonly placeholder="Select items above to build a prompt…"></textarea>
+      </div>
+      <div class="bar-actions">
+        <button id="copy-btn">Copy prompt</button>
+        <button id="clear-btn">Clear all</button>
+        <span id="empty-msg" style="display:none">Select scenarios above ↑</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ── PR metadata ── (INJECT:pr-js-meta — replace values below)
+  const PR = {
+    number: 0,          // PR number, e.g. 5
+    repo:   'org/repo', // e.g. 'livefront/qa-great-clips-web'
+    url:    '',         // full PR URL
+    branch: '',         // head branch name
+  };
+  // /INJECT:pr-js-meta
+
+  // ── Scenario registry ──────────────────────────────────────────────────────
+  // INJECT:registry
+  // One entry per checkable scenario. The id MUST match data-id on the <input>
+  // elements in the detail blocks AND in the priority table.
+  //
+  // Schema:
+  //   registry['id'] = {
+  //     id:     'unique-slug',       // same as data-id on the checkbox
+  //     file:   'path/to/file.ts',   // shown in the generated prompt
+  //     cat:    'Reliability',       // Category: Reliability|E2E|Security|Edge Case|Manual|Config
+  //     conf:   'high',              // 'high' or 'review'
+  //     action: 'Full actionable instruction for Claude. Reference specific methods, ' +
+  //             'file paths, and line-level changes. This becomes a bullet in the prompt.',
+  //   };
+  //
+  // Example:
+  //   registry['ec-wdio-1'] = {
+  //     id: 'ec-wdio-1',
+  //     file: 'configs/wdio.conf.ts',
+  //     cat: 'Edge Case',
+  //     conf: 'high',
+  //     action: 'Run all previously-excluded spec files in isolation before merging...',
+  //   };
+  const registry = {};
+  // /INJECT:registry
+
+  // ── Sync checkboxes (priority table ↔ detail sections) ───────────────────
+  function syncCheckboxes(id, checked) {
+    document.querySelectorAll(`[data-id="${id}"]`).forEach(cb => {
+      cb.checked = checked;
+      const row = cb.closest('tr');
+      if (row) row.classList.toggle('selected-row', checked);
+    });
+  }
+
+  // Phase 1 — auto-populate registry from scenario-cb data attributes.
+  // Explicit INJECT:registry entries take priority (declared before this runs).
+  document.querySelectorAll('.scenario-cb').forEach(cb => {
+    const id = cb.dataset.id;
+    if (!registry[id]) {
+      registry[id] = {
+        id,
+        file:   cb.dataset.file   || '',
+        cat:    cb.dataset.cat    || 'Unknown',
+        conf:   cb.dataset.conf   || 'review',
+        action: cb.dataset.action || '',
+      };
+    }
+  });
+
+  // Phase 2 — validate: every priority-cb must resolve to a registry entry.
+  // A mismatch means the ID on the priority row doesn't match any scenario-cb,
+  // so checking that row would silently produce no prompt output.
+  const mismatches = [];
+  document.querySelectorAll('.priority-cb').forEach(cb => {
+    if (!registry[cb.dataset.id]) mismatches.push(cb.dataset.id);
+  });
+  if (mismatches.length) {
+    const banner = document.getElementById('id-mismatch-warning');
+    if (banner) {
+      const ids = mismatches.map(id => `<code style="background:#fecaca;padding:1px 4px;border-radius:3px">${id}</code>`).join(', ');
+      banner.innerHTML = `⚠️ <strong>Action builder — ${mismatches.length} ID mismatch${mismatches.length > 1 ? 'es' : ''}:</strong> priority row${mismatches.length > 1 ? 's' : ''} ${ids} have no matching <code>scenario-cb</code> and will be skipped from generated prompts. Fix: ensure the <code>data-id</code> on each priority-row checkbox exactly matches a <code>data-id</code> on a <code>scenario-cb</code> input in the detail blocks above.`;
+      banner.style.display = 'block';
+    }
+  }
+
+  // Phase 3 — wire up change listeners now that the registry is complete.
+  document.querySelectorAll('.scenario-cb, .priority-cb').forEach(cb => {
+    cb.addEventListener('change', () => {
+      syncCheckboxes(cb.dataset.id, cb.checked);
+      update();
+    });
+  });
+
+  // ── Action bar toggle ─────────────────────────────────────────────────────
+  const bar    = document.getElementById('action-bar');
+  const toggle = document.getElementById('bar-toggle');
+  document.getElementById('bar-handle').addEventListener('click', () => {
+    const collapsed = bar.classList.toggle('collapsed');
+    toggle.textContent = collapsed ? '▲ expand' : '▼ collapse';
+  });
+
+  // ── Action type selection ─────────────────────────────────────────────────
+  let activeAction = 'pr';
+  document.querySelectorAll('.action-opt').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.action-opt').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeAction = btn.dataset.action;
+      document.getElementById('branch-row').style.display =
+        activeAction === 'explain' ? 'none' : '';
+      update();
+    });
+  });
+
+  document.getElementById('branch-input').addEventListener('input', update);
+
+  // ── Clear all ─────────────────────────────────────────────────────────────
+  document.getElementById('clear-btn').addEventListener('click', () => {
+    document.querySelectorAll('.scenario-cb, .priority-cb').forEach(cb => {
+      cb.checked = false;
+      const row = cb.closest('tr');
+      if (row) row.classList.remove('selected-row');
+    });
+    update();
+  });
+
+  // ── Copy ──────────────────────────────────────────────────────────────────
+  const copyBtn = document.getElementById('copy-btn');
+  copyBtn.addEventListener('click', () => {
+    const text = document.getElementById('prompt-out').value;
+    if (!text) return;
+    navigator.clipboard.writeText(text).then(() => {
+      copyBtn.textContent = '✓ Copied!';
+      copyBtn.classList.add('copied');
+      setTimeout(() => {
+        copyBtn.textContent = 'Copy prompt';
+        copyBtn.classList.remove('copied');
+      }, 2000);
+    });
+  });
+
+  // ── Build prompt ──────────────────────────────────────────────────────────
+  function getSelected() {
+    const seen = new Set();
+    const items = [];
+    document.querySelectorAll('.scenario-cb:checked').forEach(cb => {
+      if (!seen.has(cb.dataset.id)) {
+        seen.add(cb.dataset.id);
+        const entry = registry[cb.dataset.id];
+        if (entry) items.push(entry);
+      }
+    });
+    document.querySelectorAll('.priority-cb:checked').forEach(cb => {
+      if (!seen.has(cb.dataset.id) && registry[cb.dataset.id]) {
+        seen.add(cb.dataset.id);
+        items.push(registry[cb.dataset.id]);
+      }
+    });
+    return items;
+  }
+
+  function groupByFile(items) {
+    const map = {};
+    items.forEach(item => {
+      if (!map[item.file]) map[item.file] = [];
+      map[item.file].push(item);
+    });
+    return map;
+  }
+
+  function buildPrompt(items) {
+    if (!items.length) return '';
+    const branch = document.getElementById('branch-input').value.trim() || 'qa-fixes/fixes';
+    const grouped = groupByFile(items);
+    const fileLines = Object.entries(grouped).map(([file, group]) => {
+      const bullets = group.map(i => `  - [${i.cat}] ${i.action}`).join('\n');
+      return `**${file}**\n${bullets}`;
+    }).join('\n\n');
+
+    if (activeAction === 'pr') {
+      return `I'm working on QA fixes for PR #${PR.number} (${PR.repo}).\n\nPlease create a new branch \`${branch}\` from \`main\` and implement the following fixes:\n\n${fileLines}\n\nWhen done, open a draft PR against \`main\` summarizing the changes. Do not push until I confirm.`;
+    }
+    if (activeAction === 'fixes') {
+      return `I'm working on QA fixes for PR #${PR.number} (${PR.repo}).\n\nPlease apply the following changes directly to the working branch:\n\n${fileLines}\n\nShow me a diff of each file changed before committing anything.`;
+    }
+    if (activeAction === 'explain') {
+      return `For PR #${PR.number} (${PR.repo}), please explain in detail what changes are needed and why for the following items:\n\n${fileLines}\n\nFor each item, show the before/after code and explain the risk being addressed.`;
+    }
+  }
+
+  // ── Update UI ─────────────────────────────────────────────────────────────
+  function update() {
+    const items = getSelected();
+    const count = items.length;
+
+    document.getElementById('selected-count').textContent = count;
+    document.getElementById('empty-msg').style.display   = count === 0 ? 'inline' : 'none';
+    document.getElementById('copy-btn').style.display    = count === 0 ? 'none' : 'inline-block';
+
+    const summary = document.getElementById('selection-summary');
+    if (count > 0) {
+      const cats = [...new Set(items.map(i => i.cat))].join(', ');
+      summary.textContent = `${count} item${count > 1 ? 's' : ''} · ${cats}`;
+    } else {
+      summary.textContent = '';
+    }
+
+    document.getElementById('prompt-out').value = buildPrompt(items) || '';
+
+    if (count > 0 && bar.classList.contains('collapsed')) {
+      bar.classList.remove('collapsed');
+      toggle.textContent = '▼ collapse';
+    }
+  }
+
+  update();
+</script>
+</body>
+</html>
