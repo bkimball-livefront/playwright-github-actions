@@ -108,7 +108,7 @@ export class WikipediaHomePage extends BasePage {
      * Type in search and wait for suggestions to appear
      */
     async typeSearchAndWaitForSuggestions(searchTerm: string) {
-        await this.searchInputValue.pressSequentially(searchTerm, { delay: 50 });
+        await this.searchInputValue.pressSequentially(searchTerm, { delay: 75 });
         await this.suggestionLinks.first().waitFor({ state: 'visible' });
     }
 
